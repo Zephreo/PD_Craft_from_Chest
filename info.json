@@ -1,12 +1,12 @@
 {
   "name": "PD_Craft_from_Chest",
-  "version": "0.3.54",
+  "version": "0.3.55",
   "title": "PD Craft from Chest",
   "author": "Playerdog",
-  "factorio_version": "2.0",
+  "factorio_version": "2.1",
   "description": "Craft from Chest: shows unlocked hand-craftable recipes from all mods and lets you craft using items in your inventory plus items in your current logistic network. Crafts via the vanilla manual crafting queue (with intermediates), pulling missing ingredients from the network just-in-time. Supports multiple PD craft requests by queueing jobs per player.",
   "dependencies": [
-    "base >= 2.0.0"
+    "base >= 2.1.0"
   ],
   "thumbnail": "thumbnail.png"
 }

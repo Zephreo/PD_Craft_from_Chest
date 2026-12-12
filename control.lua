@@ -357,7 +357,7 @@ end
 local function get_player_crafting_categories(player)
   local pdata = get_pdata(player.index)
   if pdata._pd_cfc_crafting_categories then
-    return pdata._pd_cfc_crafting_categories, pdata._pd_cfc_crafting_category_set
+    return pdata._pd_cfc_crafting_categories
   end
 
   local list = {}
@@ -382,32 +382,11 @@ local function get_player_crafting_categories(player)
   end
 
   if #list == 0 then
-    set["crafting"] = true
-    table.insert(list, "crafting")
+    list = {"crafting", "hand-crafting"}
   end
 
   pdata._pd_cfc_crafting_categories = list
-  pdata._pd_cfc_crafting_category_set = set
-  return list, set
-end
-
-local function recipe_has_category(recipe, category)
-  if type(recipe.has_category) == "function" then
-    return recipe.has_category(category)
-  end
-
-  local proto = recipe.prototype
-  local primary = recipe.category or (proto and proto.category) or "crafting"
-  if primary == category then return true end
-
-  local add = proto and proto.additional_categories
-  if add then
-    if add[category] then return true end
-    for k, v in pairs(add) do
-      if k == category or v == category then return true end
-    end
-  end
-  return false
+  return list
 end
 
 local function is_recipe_craftable_by_player(player, recipe)
@@ -419,7 +398,7 @@ local function is_recipe_craftable_by_player(player, recipe)
 
   local cats = get_player_crafting_categories(player)
   for _, c in pairs(cats) do
-    if recipe_has_category(recipe, c) then
+    if recipe.has_category(c) then
       return true
     end
   end
@@ -1220,7 +1199,9 @@ local function populate_recipe_list(player, pdata)
 
   -- Choose tab
   local desired = prev_tab
-  if not desired then desired = first_group_name end
+  if not desired or not pages["pd_cfc_page__" .. desired] then
+    desired = first_group_name
+  end
   if not desired then return end
   set_tab_selected(player, pdata, desired)
 
@@ -1362,7 +1343,6 @@ local function open_gui(player)
   local pdata = get_pdata(player.index)
   pdata._pd_cfc_best_recipe_map = nil
   pdata._pd_cfc_crafting_categories = nil
-  pdata._pd_cfc_crafting_category_set = nil
   build_gui(player, pdata)
   populate_recipe_list(player, pdata)
   update_details(player, pdata)
@@ -1888,24 +1868,14 @@ local function try_start_more_for_current_action(player)
       return false, err
     end
 
-    local started = nil
-    local success, res = pcall(function()
+    local success, started = pcall(function()
       if not can_start_crafting_now(player) then
         if pdata then pdata.paused_reason = 'map_view' end
         return 0
       end
       return player.begin_crafting{recipe=cur.recipe, count=chunk}
     end)
-    if success then
-      started = res
-    else
-      local success2, res2 = pcall(function()
-        return player.begin_crafting(cur.recipe, chunk)
-      end)
-      if success2 then started = res2 end
-    end
-
-    if not started or started <= 0 then
+    if not success or not started or started <= 0 then
       -- Could be a full crafting queue. We'll retry later via on_tick.
       break
     end
@@ -2053,7 +2023,20 @@ script.on_init(function()
 end)
 
 script.on_configuration_changed(function()
-  storage.pd_cfc = storage.pd_cfc or {players = {}}
+  if not (storage.pd_cfc and storage.pd_cfc.players) then return end
+
+  -- Recipe categories and available intermediate recipes can change on upgrade.
+  for player_index, pdata in pairs(storage.pd_cfc.players) do
+    pdata._pd_cfc_crafting_categories = nil
+    pdata._pd_cfc_crafting_category_set = nil
+    pdata._pd_cfc_best_recipe_map = nil
+
+    local player = game.get_player(player_index)
+    if pdata.enabled and player and player.valid then
+      populate_recipe_list(player, pdata)
+      update_details(player, pdata)
+    end
+  end
 end)
 
 script.on_event(defines.events.on_research_finished, function(event)

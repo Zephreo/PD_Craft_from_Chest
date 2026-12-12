@@ -1,4 +1,11 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.3.55
+Date: 2026-12-12
+  Changes:
+    - Updated for Factorio 2.1 and its revised hand-crafting recipe categories.
+    - Refresh recipe caches and open crafting panels when loading a save after a configuration change.
+
+---------------------------------------------------------------------------------------------------
 Version: 0.3.54
 Date: 2026-02-01
   Bugfixes:

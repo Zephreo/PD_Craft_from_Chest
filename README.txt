@@ -1,6 +1,12 @@
 PD Craft from Chest
 ===================
 
+This is a Factorio 2.1 fork of Playerdog's PD Craft from Chest, based on the
+original 0.3.54 release.
+
+Original mod on the Factorio Mod Portal
+https://mods.factorio.com/mod/PD_Craft_from_Chest
+
 What it does
 - Adds a toggle shortcut ("PD Craft from Chest").
 - When enabled, it opens a helper crafting UI.
