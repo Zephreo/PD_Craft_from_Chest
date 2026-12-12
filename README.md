@@ -43,11 +43,12 @@ On GitHub, open **Actions → Build or publish Factorio mod → Run workflow**.
 Choose one operation.
 
 - **build** creates a downloadable ZIP artifact.
-- **publish-new** creates the first Mod Portal listing.
+- **publish-new** creates the first Mod Portal listing and sets the Logistic
+  network and Storage tags.
 - **upload-release** adds a version to the existing listing. Update the version
   in info.json before uploading.
 
 Set the GitHub Actions repository secret **FACTORIO_API_KEY** to a key from
 [your Factorio profile](https://factorio.com/profile). Enable **ModPortal:
-Publish Mods** for the first listing and **ModPortal: Upload Mods** for later
-releases. A build-only run uses no key.
+Publish Mods** and **ModPortal: Edit Mods** for the first listing.
+Later releases use **ModPortal: Upload Mods**. A build-only run uses no key.

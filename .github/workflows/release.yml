@@ -52,6 +52,7 @@ jobs:
           FACTORIO_MOD_ID: ${{ steps.package.outputs.mod_id }}
           FACTORIO_OPERATION: ${{ inputs.operation }}
           FACTORIO_ZIP: ${{ steps.package.outputs.zip }}
+          FACTORIO_SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
         run: |
           function Stop-PortalRequest($phase, $status, $response) {
               $knownErrors = @('InvalidApiKey', 'InvalidRequest', 'InternalError', 'Forbidden', 'Unknown',
@@ -69,6 +70,7 @@ jobs:
 
           $publishNew = $env:FACTORIO_OPERATION -eq 'publish-new'
           $portal = 'https://mods.factorio.com'
+          $portalHeaders = @{ Authorization = "Bearer $env:FACTORIO_API_KEY" }
           $initPath = if ($publishNew) { '/api/v2/mods/init_publish' } else { '/api/v2/mods/releases/init_upload' }
           $requestOptions = @{
               Method = 'Post'
@@ -79,7 +81,7 @@ jobs:
           }
           try {
               $init = Invoke-RestMethod @requestOptions -Uri "$portal$initPath" -StatusCodeVariable initStatus `
-                  -Headers @{ Authorization = "Bearer $env:FACTORIO_API_KEY" } -Body @{ mod = $env:FACTORIO_MOD_ID }
+                  -Headers $portalHeaders -Body @{ mod = $env:FACTORIO_MOD_ID }
           } catch {
               throw 'Factorio upload initialization could not be completed.'
           }
@@ -98,6 +100,7 @@ jobs:
           if ($publishNew) {
               $form.license = 'default_mit'
               $form.category = 'content'
+              $form.source_url = $env:FACTORIO_SOURCE_URL
               $form.description = 'Craft using items in your inventory and logistics network. Based on [PD Craft from Chest](https://mods.factorio.com/mod/PD_Craft_from_Chest) by Playerdog.'
           }
           try {
@@ -109,3 +112,19 @@ jobs:
               Stop-PortalRequest 'ZIP upload' $uploadStatus $upload
           }
           Write-Host "Published $($archive.Name) to $portal/mod/$env:FACTORIO_MOD_ID."
+          if (-not $publishNew) { return }
+
+          $tagForm = @{
+              mod = $env:FACTORIO_MOD_ID
+              tags = @('logistic-network', 'storage')
+          }
+          try {
+              $tagUpdate = Invoke-RestMethod @requestOptions -Uri "$portal/api/v2/mods/edit_details" -StatusCodeVariable tagStatus `
+                  -Headers $portalHeaders -Form $tagForm
+          } catch {
+              throw 'The mod was published, but the Mod Portal tag request could not be completed.'
+          }
+          if ($tagStatus -lt 200 -or $tagStatus -ge 300 -or $tagUpdate.success -isnot [bool] -or -not $tagUpdate.success) {
+              Stop-PortalRequest 'tag update after successful publication (requires ModPortal: Edit Mods)' $tagStatus $tagUpdate
+          }
+          Write-Host "Set Mod Portal tags to $($tagForm.tags -join ', ')."
