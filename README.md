@@ -32,15 +32,15 @@ Multiplayer / desync safety
 
 Publishing
 ----------
-Use a unique Mod Portal ID for the fork and reuse it for each release. From
-the repository root, build a ZIP in your temporary directory with PowerShell 7.
+Releases use the Mod Portal ID `zephreo_craft_from_chest`. From the
+repository root, build a ZIP in your temporary directory with PowerShell 7.
 
 ~~~powershell
-./scripts/Build-Mod.ps1 -ModId 'pd-craft-from-chest-21'
+./scripts/Build-Mod.ps1
 ~~~
 
 On GitHub, open **Actions → Build or publish Factorio mod → Run workflow**.
-Enter the fork's ID and choose one operation.
+Choose one operation.
 
 - **build** creates a downloadable ZIP artifact.
 - **publish-new** creates the first Mod Portal listing.

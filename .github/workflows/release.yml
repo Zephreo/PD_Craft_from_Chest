@@ -3,10 +3,6 @@ name: Build or publish Factorio mod
 on:
   workflow_dispatch:
     inputs:
-      mod_id:
-        description: Internal Factorio Mod Portal ID
-        required: true
-        type: string
       operation:
         description: Release operation
         required: true
@@ -33,14 +29,14 @@ jobs:
 
       - name: Build mod ZIP
         id: package
-        env:
-          FACTORIO_MOD_ID: ${{ inputs.mod_id }}
         run: |
-          $archive = ./scripts/Build-Mod.ps1 -ModId $env:FACTORIO_MOD_ID -OutputDirectory $env:RUNNER_TEMP
+          $archive = ./scripts/Build-Mod.ps1 -OutputDirectory $env:RUNNER_TEMP
           if (-not (Test-Path -LiteralPath $archive -PathType Leaf)) {
               throw 'The mod build did not produce a ZIP file.'
           }
+          $modId = [IO.Path]::GetFileNameWithoutExtension($archive) -replace '_[0-9]+\.[0-9]+\.[0-9]+$', ''
           "zip=$archive" >> $env:GITHUB_OUTPUT
+          "mod_id=$modId" >> $env:GITHUB_OUTPUT
 
       - name: Upload ZIP artifact
         uses: actions/upload-artifact@v7
@@ -53,7 +49,7 @@ jobs:
         if: inputs.operation == 'publish-new' || inputs.operation == 'upload-release'
         env:
           FACTORIO_API_KEY: ${{ secrets.FACTORIO_API_KEY }}
-          FACTORIO_MOD_ID: ${{ inputs.mod_id }}
+          FACTORIO_MOD_ID: ${{ steps.package.outputs.mod_id }}
           FACTORIO_OPERATION: ${{ inputs.operation }}
           FACTORIO_ZIP: ${{ steps.package.outputs.zip }}
         run: |

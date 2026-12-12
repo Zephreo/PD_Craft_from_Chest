@@ -1,9 +1,5 @@
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)]
-    [ValidatePattern('\A[A-Za-z0-9_-]{4,49}\z')]
-    [string] $ModId,
-
     [string] $OutputDirectory = [IO.Path]::GetTempPath()
 )
 
@@ -12,17 +8,15 @@ $modDirectory = Split-Path -Parent $PSScriptRoot
 $manifestPath = Join-Path $modDirectory 'info.json'
 $manifest = Get-Content -Raw -LiteralPath $manifestPath | ConvertFrom-Json
 $sourceId = $manifest.name
+$releaseId = 'zephreo_craft_from_chest'
 
-if ($ModId -eq 'PD_Craft_from_Chest') {
-    throw 'Choose a separate Mod Portal ID for the fork.'
-}
 if ($manifest.version -notmatch '\A[0-9]+\.[0-9]+\.[0-9]+\z') {
     throw 'info.json must have a numeric three-part version.'
 }
 
-$manifest.name = $ModId
+$manifest.name = $releaseId
 $manifest.title = "$($manifest.title) (Factorio $($manifest.factorio_version) fork)"
-$archiveName = '{0}_{1}' -f $ModId, $manifest.version
+$archiveName = '{0}_{1}' -f $releaseId, $manifest.version
 $packageFiles = @(
     Get-Item -LiteralPath $manifestPath
     foreach ($name in @('control.lua', 'data.lua', 'changelog.txt', 'README.md', 'thumbnail.png', 'LICENSE')) {
@@ -45,7 +39,7 @@ try {
             } elseif ($file.Extension -eq '.lua') {
                 $contents = [IO.File]::ReadAllText($file.FullName).Replace(
                     ('__{0}__/' -f $sourceId),
-                    ('__{0}__/' -f $ModId)
+                    ('__{0}__/' -f $releaseId)
                 )
             } else {
                 $null = [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $file.FullName, $entryPath)
