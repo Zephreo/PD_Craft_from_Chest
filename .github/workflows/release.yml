@@ -1,0 +1,115 @@
+name: Build or publish Factorio mod
+
+on:
+  workflow_dispatch:
+    inputs:
+      mod_id:
+        description: Internal Factorio Mod Portal ID
+        required: true
+        type: string
+      operation:
+        description: Release operation
+        required: true
+        type: choice
+        default: build
+        options:
+          - build
+          - publish-new
+          - upload-release
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Build mod ZIP
+        id: package
+        env:
+          FACTORIO_MOD_ID: ${{ inputs.mod_id }}
+        run: |
+          $archive = ./scripts/Build-Mod.ps1 -ModId $env:FACTORIO_MOD_ID -OutputDirectory $env:RUNNER_TEMP
+          if (-not (Test-Path -LiteralPath $archive -PathType Leaf)) {
+              throw 'The mod build did not produce a ZIP file.'
+          }
+          "zip=$archive" >> $env:GITHUB_OUTPUT
+
+      - name: Upload ZIP artifact
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.package.outputs.zip }}
+          archive: false
+          if-no-files-found: error
+
+      - name: Publish to Factorio Mod Portal
+        if: inputs.operation == 'publish-new' || inputs.operation == 'upload-release'
+        env:
+          FACTORIO_API_KEY: ${{ secrets.FACTORIO_API_KEY }}
+          FACTORIO_MOD_ID: ${{ inputs.mod_id }}
+          FACTORIO_OPERATION: ${{ inputs.operation }}
+          FACTORIO_ZIP: ${{ steps.package.outputs.zip }}
+        run: |
+          function Stop-PortalRequest($phase, $status, $response) {
+              $knownErrors = @('InvalidApiKey', 'InvalidRequest', 'InternalError', 'Forbidden', 'Unknown',
+                  'InvalidModRelease', 'InvalidModUpload', 'ModAlreadyExists', 'UnknownMod')
+              $reason = 'unexpected response'
+              if ($response.error -cin $knownErrors) {
+                  $reason = $response.error
+              }
+              throw "Factorio $phase failed (HTTP $status, $reason)."
+          }
+
+          if ([string]::IsNullOrWhiteSpace($env:FACTORIO_API_KEY)) {
+              throw 'The FACTORIO_API_KEY Actions secret is required for publication.'
+          }
+
+          $publishNew = $env:FACTORIO_OPERATION -eq 'publish-new'
+          $portal = 'https://mods.factorio.com'
+          $initPath = if ($publishNew) { '/api/v2/mods/init_publish' } else { '/api/v2/mods/releases/init_upload' }
+          $requestOptions = @{
+              Method = 'Post'
+              SkipHttpErrorCheck = $true
+              MaximumRedirection = 0
+              ConnectionTimeoutSeconds = 30
+              OperationTimeoutSeconds = 180
+          }
+          try {
+              $init = Invoke-RestMethod @requestOptions -Uri "$portal$initPath" -StatusCodeVariable initStatus `
+                  -Headers @{ Authorization = "Bearer $env:FACTORIO_API_KEY" } -Body @{ mod = $env:FACTORIO_MOD_ID }
+          } catch {
+              throw 'Factorio upload initialization could not be completed.'
+          }
+          if ($initStatus -lt 200 -or $initStatus -ge 300 -or -not $init.upload_url) {
+              Stop-PortalRequest 'upload initialization' $initStatus $init
+          }
+
+          $uploadUri = $null
+          if (-not [uri]::TryCreate([string]$init.upload_url, [UriKind]::Absolute, [ref]$uploadUri) -or
+              $uploadUri.Scheme -ne 'https' -or -not $uploadUri.Host -or $uploadUri.UserInfo) {
+              throw 'Factorio returned an invalid HTTPS upload URL.'
+          }
+
+          $archive = Get-Item -LiteralPath $env:FACTORIO_ZIP
+          $form = @{ file = $archive }
+          if ($publishNew) {
+              $form.license = 'default_mit'
+              $form.category = 'content'
+              $form.description = 'Craft using items in your inventory and logistics network. Based on [PD Craft from Chest](https://mods.factorio.com/mod/PD_Craft_from_Chest) by Playerdog.'
+          }
+          try {
+              $upload = Invoke-RestMethod @requestOptions -Uri $uploadUri -StatusCodeVariable uploadStatus -Form $form
+          } catch {
+              throw 'Factorio ZIP upload could not be completed.'
+          }
+          if ($uploadStatus -lt 200 -or $uploadStatus -ge 300 -or $upload.success -isnot [bool] -or -not $upload.success) {
+              Stop-PortalRequest 'ZIP upload' $uploadStatus $upload
+          }
+          Write-Host "Published $($archive.Name) to $portal/mod/$env:FACTORIO_MOD_ID."
