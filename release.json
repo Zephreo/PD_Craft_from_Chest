@@ -1,0 +1,20 @@
+{
+  "category": "content",
+  "license": "default_mit",
+  "description": "Craft using items in your inventory and logistics network. Based on [PD Craft from Chest](https://mods.factorio.com/mod/PD_Craft_from_Chest) by Playerdog.",
+  "tags": [
+    "logistic-network",
+    "storage"
+  ],
+  "files": [
+    "info.json",
+    "control.lua",
+    "data.lua",
+    "changelog.txt",
+    "README.md",
+    "thumbnail.png",
+    "LICENSE",
+    "graphics",
+    "locale"
+  ]
+}

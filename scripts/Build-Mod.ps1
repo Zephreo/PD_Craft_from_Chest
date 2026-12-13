@@ -5,62 +5,72 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $modDirectory = Split-Path -Parent $PSScriptRoot
-$manifestPath = Join-Path $modDirectory 'info.json'
-$manifest = Get-Content -Raw -LiteralPath $manifestPath | ConvertFrom-Json
-$sourceId = $manifest.name
-$releaseId = 'zephreo_craft_from_chest'
-
+$manifest = Get-Content -Raw -LiteralPath (Join-Path $modDirectory 'info.json') | ConvertFrom-Json
+$release = Get-Content -Raw -LiteralPath (Join-Path $modDirectory 'release.json') | ConvertFrom-Json
+if ($manifest.name -notmatch '\A[A-Za-z0-9_-]{4,49}\z') {
+    throw 'info.json must have a valid Mod Portal ID.'
+}
 if ($manifest.version -notmatch '\A[0-9]+\.[0-9]+\.[0-9]+\z') {
     throw 'info.json must have a numeric three-part version.'
 }
+if ($release.files -isnot [array] -or 'info.json' -cnotin $release.files) {
+    throw 'release.json must have a files array that includes info.json.'
+}
 
-$manifest.name = $releaseId
-$manifest.title = "$($manifest.title) (Factorio $($manifest.factorio_version) fork)"
-$archiveName = '{0}_{1}' -f $releaseId, $manifest.version
+$archiveName = '{0}_{1}' -f $manifest.name, $manifest.version
 $packageFiles = @(
-    Get-Item -LiteralPath $manifestPath
-    foreach ($name in @('control.lua', 'data.lua', 'changelog.txt', 'README.md', 'thumbnail.png', 'LICENSE')) {
-        Get-Item -LiteralPath (Join-Path $modDirectory $name)
-    }
-    foreach ($folder in @('graphics', 'locale')) {
-        Get-ChildItem -LiteralPath (Join-Path $modDirectory $folder) -File -Recurse
+    foreach ($entry in $release.files) {
+        if ($entry -isnot [string]) {
+            throw 'Every release.json files entry must be a relative path.'
+        }
+
+        $packagePath = $modDirectory
+        foreach ($segment in $entry.Replace('\', '/').Split('/')) {
+            if ([string]::IsNullOrWhiteSpace($segment) -or $segment -in @('.', '..') -or
+                    $segment -match '[:\x00]' -or $segment.TrimEnd(' ', '.') -cne $segment) {
+                throw "Invalid package path: $entry"
+            }
+            $packagePath = Join-Path $packagePath $segment
+            $item = Get-Item -LiteralPath $packagePath
+            if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                throw "Package paths cannot use links: $entry"
+            }
+        }
+
+        if ($item.PSIsContainer) {
+            Get-ChildItem -LiteralPath $item.FullName -File -Recurse | Sort-Object FullName
+        } else {
+            $item
+        }
     }
 )
 
-$buffer = [IO.MemoryStream]::new()
+$destination = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
+$null = [IO.Directory]::CreateDirectory($destination)
+$archivePath = Join-Path $destination "$archiveName.zip"
+$temporaryPath = Join-Path $destination ([IO.Path]::GetRandomFileName())
 try {
-    $archive = [IO.Compression.ZipArchive]::new($buffer, [IO.Compression.ZipArchiveMode]::Create, $true)
+    $archive = [IO.Compression.ZipFile]::Open($temporaryPath, [IO.Compression.ZipArchiveMode]::Create)
     try {
+        $archivedPaths = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
         foreach ($file in $packageFiles) {
             $relativePath = [IO.Path]::GetRelativePath($modDirectory, $file.FullName).Replace('\', '/')
-            $entryPath = "$archiveName/$relativePath"
-            if ($relativePath -eq 'info.json') {
-                $contents = ($manifest | ConvertTo-Json -Depth 10) + [Environment]::NewLine
-            } elseif ($file.Extension -eq '.lua') {
-                $contents = [IO.File]::ReadAllText($file.FullName).Replace(
-                    ('__{0}__/' -f $sourceId),
-                    ('__{0}__/' -f $releaseId)
-                )
-            } else {
-                $null = [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $file.FullName, $entryPath)
-                continue
+            if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                throw "Package paths cannot use links: $relativePath"
             }
-
-            $writer = [IO.StreamWriter]::new($archive.CreateEntry($entryPath).Open())
-            try {
-                $writer.Write($contents)
-            } finally {
-                $writer.Dispose()
+            if (-not $archivedPaths.Add($relativePath)) {
+                throw "Duplicate package path: $relativePath"
             }
+            $null = [IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+                $archive, $file.FullName, "$archiveName/$relativePath"
+            )
         }
     } finally {
         $archive.Dispose()
     }
 
-    $destination = [IO.Directory]::CreateDirectory($OutputDirectory).FullName
-    $archivePath = Join-Path $destination "$archiveName.zip"
-    [IO.File]::WriteAllBytes($archivePath, $buffer.ToArray())
+    [IO.File]::Move($temporaryPath, $archivePath, $true)
     $archivePath
 } finally {
-    $buffer.Dispose()
+    [IO.File]::Delete($temporaryPath)
 }

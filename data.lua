@@ -7,9 +7,9 @@ data:extend({
     order = "c[pd-craft-from-chest]",
     action = "lua",
     toggleable = true,
-    icon = "__PD_Craft_from_Chest__/graphics/icon.png",
+    icon = "__zephreo_craft_from_chest__/graphics/icon.png",
     icon_size = 64,
-    small_icon = "__PD_Craft_from_Chest__/graphics/icon.png",
+    small_icon = "__zephreo_craft_from_chest__/graphics/icon.png",
     small_icon_size = 64
   }
 })
